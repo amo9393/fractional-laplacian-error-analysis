@@ -4,3 +4,33 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+# ---- environments, editor and OS clutter
+.venv/
+.claude/
+.DS_Store
+__pycache__/
+.ipynb_checkpoints/
+*.zip
+
+# ---- pure data: regenerate by running the notebooks (sweeps write results/, second derivative writes .pkl/.csv/.json)
+results/
+*.csv
+*.pkl
+*.json
+*.npz
+*.tmp
+
+# ---- generated PDFs (plots, built paper); the paper's own figures stay
+*.pdf
+!PaperFiles/figures/*.pdf
+
+# ---- LaTeX build files
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg

@@ -1,6 +1,15 @@
+# Master environment for the whole DiscretizationStudy (Gaussian/, PaperFiles/, ...)
+# Create with:  python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
+
+# numerics / analysis / plotting
 numpy>=1.26
-pandas>=2.1
 scipy>=1.11
+pandas>=2.1
 matplotlib>=3.8
+mpmath>=1.3
 tqdm>=4.66
+
+# notebook support (ipykernel provides IPython; ipywidgets is needed for tqdm.notebook progress bars)
+ipykernel>=6.29
+ipywidgets>=8.1
 jupyterlab>=4.0

@@ -1,0 +1,926 @@
+\documentclass{iopconfser}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{hyperref}
+\usepackage{float}
+\usepackage{comment}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{xcolor}
+\begin{document}
+
+\title{%Interpolation Schemes for Real- and Fourier-Space Calculation of the Fractional Laplacian
+Scaling analysis of the performance of discretization schemes of the fractional 
+Laplacian}
+ 
+\author{A. Moyer, G. Gori$^{1}$, and A. Trombettoni$^{2,3}$}
+
+\affil{$^1$University of Heidelberg}
+\affil{$^2$University of Trieste, $^3$ICTP}
+
+%\email{andreatr@sissa.it}
+
+\begin{abstract}
+We study the convergence properties of real-space ($\alpha\in[1,2)$) and Fourier-space ($\alpha\in[1,2]$) discretizations of the fractional Laplacian $(-\Delta)^{\alpha/2}$ in one dimension. The Gaussian function serves as an exact benchmark. By varying the lattice spacing $h$ and domain size $L$, we extract asymptotic errors. Each method performs well, but not over the entire range of $\alpha$. The real-space scheme shows a marked loss of accuracy near $\alpha=2$ but works better for more nonlocal values of $\alpha$. The Fourier-based methods perform better in the neighborhood of $\alpha=2$ but struggle with truncation in the more nonlocal regime.
+\end{abstract}
+
+\setcounter{tocdepth}{1} % Include sections only
+\tableofcontents
+\clearpage
+
+
+\section{Introduction}
+The Laplacian operator appears in nearly every law of physics \cite{Evans2010}. A remarkable fact is that it can be generalized to non-integer powers. Beyond being a mathematical curiosity, the fractional Laplacian has broad physical relevance, appearing in diffusion processes \cite{Vazquez2014}, electromagnetism \cite{LaNave2019}, and quantum field theory (QFT) \cite{FrassinoPanella2019}. Its ubiquity stems from its ability to describe nonlocal phenomena \cite{MetzlerKlafter2000}.
+\newline
+
+In one dimension, the limit definition of this second derivative takes inputs only from neighboring points. In this way, it is local. If one wanted to include weighted pointwise contributions from points further than the nearest neighbor, one could integrate over the domain of interest and weight points at increasing distances appropriately. Deforming smoothly below 2, one can gradually increase these weighted nonlocal contributions. In this way, we arrive at the idea of a fractional Laplacian operator.
+\newline
+
+The fractional Laplacian operator is considerably more difficult to study numerically than the second derivative. Much research has gone into finding efficient and faithful algorithms. For example, Wu and Zhang \cite{WuZhang2021} achieve a technique with an $\mathcal{O}(h^{4})$ rate of convergence. Besides fidelity, another issue that complicates the numerics is that the ten definitions of the operator coincide only on $\mathbb{R}$ and not on bounded domains \cite{DiNezza2012}. Thus, any numerical implementation requires truncating the domain, raising the question of how to account for interactions beyond it—a problem absent in the local case.
+\newline
+
+This particular challenge motivates the present study. With an eye toward future extensions to bounded domains, we compare and contrast common discretization techniques for the fractional Laplacian in real space and Fourier space. The long-range nature of the kernel introduces finite-size effects, so interpolation schemes are essential to verify the convergence of discrete approximations in the continuum limit. In this work, we focus on the Gaussian function
+\begin{align}
+f(x) = e^{-x^{2}}
+\end{align}
+in $d=1$, chosen for its simplicity, physical relevance, and the availability of closed-form expressions that can be used as benchmarks.
+\newline
+
+The paper is organized as follows. Section~2 introduces preliminary material that will be used in the rest of the paper. Section~3 describes the discretization and construction of a matrix representation of the fractional Laplacian operator. In Section~4, we introduce the complementary Fourier discretization technique. Section~5 introduces our chosen interpolation scheme to assess the fidelity of the algorithms. In the remaining sections, we explore our results for the two different discretization methods.
+\section{Preliminary Material}
+\subsection{Fractional Laplacian Operator}
+The fractional Laplacian on $\mathbb{R}^n$ is defined as follows \cite{Lischke2020}.  
+Let $\alpha \in (0,2)$ and assume $f(\mathbf{x})$ is sufficiently smooth (twice differentiable locally) and decays rapidly enough at infinity for the integral to converge. The fractional Laplacian of $f$ at a point $\mathbf{x} \in \mathbb{R}^n$ is
+\begin{align}
+(-\Delta)^{\alpha/2} f(\mathbf{x})
+= c_{n,\alpha}\, \mathrm{P.V.} \int_{\mathbb{R}^n}
+\frac{f(\mathbf{x})-f(\mathbf{y})}{|\mathbf{x}-\mathbf{y}|^{n+\alpha}} \, d\mathbf{y},
+\end{align}
+where $\mathrm{P.V.}$ denotes the Cauchy principal value,
+\begin{align}
+\mathrm{P.V.} \int_{\mathbb{R}^n}
+\frac{f(\mathbf{x})-f(\mathbf{y})}{|\mathbf{x}-\mathbf{y}|^{n+\alpha}} \, d\mathbf{y}
+:= \lim_{\varepsilon \to 0^+} 
+\int_{\mathbb{R}^n \setminus B_\varepsilon(\mathbf{x})}
+\frac{f(\mathbf{x})-f(\mathbf{y})}{|\mathbf{x}-\mathbf{y}|^{n+\alpha}} \, d\mathbf{y}.
+\end{align}
+which is necessary to avoid integrating over the singularity in the domain. The normalization constant is given by
+\begin{align}
+c_{d,\alpha} = 
+\frac{2^{\alpha}\,\Gamma\!\left(\tfrac{d+\alpha}{2}\right)}
+{\pi^{d/2}\,\left|\Gamma\!\left(-\tfrac{\alpha}{2}\right)\right|}.
+\end{align}
+It is important to note that this representation does not work for $\alpha = 2$, but it is only a limitation of the representation. The Fourier definition
+\begin{equation}
+\mathcal{F}[(-\Delta)^{\alpha/2}u](\xi) = |k|^{\alpha}\mathcal{F}[u](\xi)
+\end{equation}
+interpolates smoothly between the classical Laplacian ($\alpha = 2$) and the Identity Operator ($\alpha = 0$) \cite{Lischke2020}. Applying the fractional Laplacian to the Gaussian gives the following results in $d=1$
+\begin{figure}[H]
+  \centering
+    \includegraphics[width=0.7\textwidth]{figures/fraclapgauss1D.pdf}
+  \caption{Fractional Laplacian of the Gaussian for various $\alpha$ in $d=1$ (analytical results). Details are explained in the appendix.}
+  \label{fig:fraclapgaussian}
+\end{figure}
+\subsection{Discretizing the Real Line}
+The stability of the numerics will rely on how we choose to discretize space. Generally one simply takes the lattice spacing to be the domain width divided by the total number of points. In this study, we instead fix the spacing $h$, chosen to be roughly logarithmically spaced. But we would also like their to be a grid point exactly at $x=0$. For each value of $h$, we choose evenly spaced $\frac{1}{L}$ values with $L_{\text{min}}\leq L \leq L_{\text{max}}$ for our asymptotic fits. We use the same values of $h$ and associated values of $L$ for both the analysis of the real space scheme and fourier space scheme for the purpose of comparison.
+We could label our points in real space as
+$x_{j} = -L +jh$.
+But for the operator derivations it will be more convenient to discretize using symmetric labelling $j=-M,\ldots,M$,
+where
+\begin{equation}
+x_j=jh,
+\qquad
+x_{-M}=-L,\;\;x_M=L , \quad 
+N_{\mathrm{grid}} = 2M+1 
+\end{equation}
+\section{Real-Space Operator Discretization}
+We employ the real space matrix representation of the operator given in
+\textit{The Fractional Laplacian} \cite{Pozrikidis2016}. 
+Given a discretized function,
+\begin{align}
+\mathbf f \equiv [f(x_{-M}),\ldots,f(x_0),\ldots,f(x_M)]^{T},
+\end{align}
+
+we seek the discrete function obtained by applying the fractional Laplacian,
+\begin{align}
+\mathbf f^{\prime\prime}_{\mathrm{num}}
+\equiv
+[(-\Delta)^{\alpha/2}f(x_{-M}),\ldots,(-\Delta)^{\alpha/2}f(x_M)]^{T}.
+\end{align}
+Numerically, this is computed as
+\begin{align}
+\mathbf f^{\prime\prime}_{\mathrm{num}}
+=
+-\,\frac{c_{1,\alpha}}{h^{\alpha}}\,\mathbf A^{(\alpha)}\cdot\mathbf f,
+\end{align}
+where $A^{(\alpha)}$ is the discrete matrix constructed below. The overall minus
+sign ensures that $(-\Delta)^{\alpha/2}$ is positive (semi-)definite. To derive this matrix representation, we temporarily omit the normalization
+constant and consider the singular integral operator
+\begin{align}
+\mathcal{J}(x)
+=
+\mathrm{P.V.}\! \int_{\mathbb{R}}
+\frac{f(x)-f(y)}{|x-y|^{1+\alpha}}\,dy .
+\end{align}
+The first step in obtaining a matrix representation is to truncate the
+integration domain. For a fixed grid point $x=x_j$, we decompose the integral as
+\begin{equation}
+\begin{aligned}
+\mathcal{J}(x_j)
+&=
+\underbrace{
+\int_{-\infty}^{-L-\tfrac{h}{2}}
+\frac{f(x_j)-f(y)}{|x_j-y|^{1+\alpha}}\,dy
+}_{J_{-}(x_j)\ (\text{left tail})}
+\;+\;
+\underbrace{
+\int_{-L-\tfrac{h}{2}}^{x_j-\tfrac{h}{2}}
+\frac{f(x_j)-f(y)}{|x_j-y|^{1+\alpha}}\,dy
+}_{S_{-}(x_j)\ (\text{left interior})}
+\\[6pt]
+&\quad+\;
+\mathrm{P.V.}\underbrace{
+\int_{x_j-\tfrac{h}{2}}^{x_j+\tfrac{h}{2}}
+\frac{f(x_j)-f(y)}{|x_j-y|^{1+\alpha}}\,dy
+}_{\text{host cell}}
+\;+\;
+\underbrace{
+\int_{x_j+\tfrac{h}{2}}^{L+\tfrac{h}{2}}
+\frac{f(x_j)-f(y)}{|x_j-y|^{1+\alpha}}\,dy
+}_{S_{+}(x_j)\ (\text{right interior})}
+\\[6pt]
+&\quad+\;
+\underbrace{
+\int_{L+\tfrac{h}{2}}^{\infty}
+\frac{f(x_j)-f(y)}{|x_j-y|^{1+\alpha}}\,dy
+}_{J_{+}(x_j)\ (\text{right tail})}.
+\end{aligned}
+\end{equation}
+We first address the three interior integrals by changing variables $v=y-x_j$. The host cell interval
+$[x_j-\tfrac{h}{2},\,x_j+\tfrac{h}{2}]$ maps to the symmetric interval
+$[-\tfrac{h}{2},\,\tfrac{h}{2}]$. We partition $\mathbb{R}$ into intervals
+$I_k=[(k-\tfrac12)h,(k+\tfrac12)h]$, $k\in\mathbb{Z}$. Because the host cell integral is singular we expand
+$f(x_j+v)$ for small $v$ to obtain
+\begin{align}
+\mathrm{P.V.}\int_{-h/2}^{h/2}
+\frac{f(x_{j})-f(x_{j}+v)}{|v|^{1+\alpha}}\,dv
+\;\approx\;
+-\sum_{n=1}^{\infty}\frac{f^{(2n)}(x_{j})}{(2n)!}
+\text{P.V.}\int_{-h/2}^{h/2}\frac{v^{2n}}{|v|^{1+\alpha}}\,dv
+=
+-\sum_{n=1}^{\infty}\sigma_{n}(\alpha)h^{2n-\alpha}f^{(2n)}(x_{j}).
+\end{align}
+
+
+where we have defined
+\begin{align} 
+\sigma_{n}(\alpha) \equiv
+\frac{1}{(2n)!}\frac{2}{2n-\alpha}\,\frac{1}{2^{2n-\alpha}} .
+\end{align}
+For the nonsingular interior integrals we apply the midpoint formula
+\begin{equation}
+S_{-}(x_j)+S_{+}(x_j)
+\approx
+h^{-\alpha}
+\sum_{k=-M}^{-1}\frac{f(x_j)-f(x_j+k h)}{|k|^{1+\alpha}}
++
+h^{-\alpha}
+\sum_{k=1}^{M}\frac{f(x_j)-f(x_j+k h)}{|k|^{1+\alpha}} .
+\end{equation}
+We now evaluate the two tail contributions analytically, assuming homogeneous
+Dirichlet continuation outside the grid so that $f(y)=0$ for
+$y<-L-\tfrac{h}{2}$ and $y>L+\tfrac{h}{2}$. The tails therefore contribute only
+to the diagonal. For the left tail, setting $s=x_j-y$ gives
+\begin{equation}
+J_{-}(x_j)
+=
+f(x_j)
+\int_{(j+M+\frac12)h}^{\infty}s^{-1-\alpha}\,ds
+=
+h^{-\alpha}\tau(j+M)\,f(x_j),
+\end{equation}
+and for the right tail,
+\begin{equation}
+J_{+}(x_j)
+=
+f(x_j)
+\int_{(M-j+\frac12)h}^{\infty}s^{-1-\alpha}\,ds
+=
+h^{-\alpha}\tau(M-j)\,f(x_j),
+\end{equation}
+where we have defined
+\begin{equation}
+\tau(p)=\frac{1}{\alpha}\left(\frac{1}{p+\tfrac12}\right)^{\alpha}.
+\end{equation}
+The total tail contribution at node $x_j$ is therefore
+\begin{equation}
+J_{-}(x_j)+J_{+}(x_j)
+=
+h^{-\alpha}\bigl[\tau(M+j)+\tau(M-j)\bigr]f(x_j).
+\end{equation}
+Collecting all contributions yields the discretized form
+\begin{align}
+\mathcal{J}(x_j)
+\approx
+h^{-\alpha}\Big[
+&\tau(M+j)f(x_j)
++
+\sum_{k=-M}^{-1}\frac{f(x_j)-f(x_j+k h)}{|k|^{1+\alpha}}
+-
+\sigma_{1}(\alpha)\bigl[f(x_{j+1})-2f(x_j)+f(x_{j-1})\bigr]
+\\
+&+
+\sum_{k=1}^{M}\frac{f(x_j)-f(x_j+k h)}{|k|^{1+\alpha}}
++
+\tau(M-j)f(x_j)
+\Big].
+\end{align}
+where we used the dimensionless three--point second--difference
+stencil for the second derivative on a lattice.
+\begin{equation}
+D
+\equiv
+\begin{pmatrix}
+-2 & 1 & 0 & \cdots & 0 \\
+1 & -2 & 1 & \ddots & \vdots \\
+0 & 1 & -2 & \ddots & 0 \\
+\vdots & \ddots & \ddots & \ddots & 1 \\
+0 & \cdots & 0 & 1 & -2
+\end{pmatrix},
+\qquad
+D \in \mathbb{R}^{N_{\mathrm{grid}} \times N_{\mathrm{grid}}}
+\end{equation}
+To apply the discrete second derivative one must multiply by a factor $1/h^{2}$. We now express (20) as a matrix--vector product,
+\begin{equation}
+\mathcal{J}(x_j)
+\;\approx\;
+h^{-\alpha}\sum_{k=-M}^{M}A^{(\alpha)}_{jk}\,f(x_k),
+\qquad j=-M,\ldots,M .
+\end{equation}
+Introducing the auxiliary function
+\begin{equation}
+\phi(n_1,n_2)
+=
+\sum_{\substack{m=-n_1\\ m\neq 0}}^{n_2}\frac{1}{|m|^{1+\alpha}},
+\end{equation}
+the matrix elements $A^{(\alpha)} \in \mathbb{R}^{N_{\mathrm{grid}} \times N_{\mathrm{grid}}}$ are
+\begin{equation}
+A^{(\alpha)}_{jk}
+=
+\begin{cases}
+\displaystyle
+\dfrac{1}{|j-k|^{\,1+\alpha}},
+& |j-k|\ge 2,
+\\[10pt]
+\displaystyle
+1+\sigma_{1}(\alpha),
+& |j-k|=1,
+\\[10pt]
+\displaystyle
+-\phi(M+j,M-j)
+-2\,\sigma_{1}(\alpha)
+-\tau(M+j)
+-\tau(M-j),
+& j=k.
+\end{cases}
+\end{equation}
+Including the normalization constant finally gives
+\begin{equation}
+(-\Delta)^{\alpha/2}f(x_j)
+\;\approx\;
+-\,\frac{c_{1,\alpha}}{h^{\alpha}}
+\sum_{k=-M}^{M}A^{(\alpha)}_{jk}\,f(x_k),
+\end{equation}
+which is the representation used in Eq.~(8). If we wish to study the error at $x=0$ we just construct the central row from the matrix. This vector-vector product is $\mathcal{O}(N_{\text{grid}})$.
+\section{Fourier-Space Operator Discretization}
+
+On $\mathbb{R}$, we have the Fourier definition of the operator
+\begin{equation}
+\mathcal{F}\!\left[(-\Delta)^{\alpha/2}f\right](k)
+=
+|k|^\alpha\widehat{f}(k),
+\end{equation}
+where
+\begin{align}
+\widehat{f}(k)
+=
+\mathcal{F}[f](k)
+=
+\frac{1}{\sqrt{2\pi}}
+\int_{\mathbb{R}}f(x)e^{-ikx}\,dx
+\end{align}
+and
+\begin{align}
+f(x)
+=
+\mathcal{F}^{-1}[\widehat{f}](x)
+=
+\frac{1}{\sqrt{2\pi}}
+\int_{\mathbb{R}}\widehat{f}(k)e^{ikx}\,dk.
+\end{align}
+Thus, the fractional Laplacian is a pointwise multiplier of the transformed function.
+
+For the grid defined previously, with $N_{\mathrm{grid}}=2M+1$, the discrete wave numbers used in the numerical calculation are
+\begin{equation}
+k_n
+=
+\frac{2\pi n}{hN_{\mathrm{grid}}},
+\qquad
+n=-M,\ldots,M,
+\end{equation}
+with Fourier-space spacing
+\begin{equation}
+\Delta k
+=
+\frac{2\pi}{hN_{\mathrm{grid}}}.
+\end{equation}
+We consider two Fourier-space discretizations.
+\subsection{Method A: Analytic Forward Transform and Numerical Inverse Transform}
+In the first method, the analytic Fourier transform $\widehat{f}(k)$ is evaluated at the discrete wave numbers $k_n$. The inverse Fourier integral is then approximated by the Riemann sum
+\begin{equation}
+u_j^{(A)}
+=
+\frac{\Delta k}{\sqrt{2\pi}}
+\sum_{n=-M}^{M}
+|k_n|^\alpha
+\widehat{f}(k_n)e^{ik_nx_j}.
+\end{equation}
+At $x=0$, this becomes
+\begin{equation}
+u^{(A)}(0)
+=
+\frac{\Delta k}{\sqrt{2\pi}}
+\sum_{n=-M}^{M}
+|k_n|^\alpha\widehat{f}(k_n).
+\end{equation}
+
+\subsection{Method B: Numerical Forward and Inverse Transforms}
+In the second method, the forward Fourier transform is approximated by the Riemann sum
+\begin{equation}
+\widehat{f}_n
+=
+\frac{h}{\sqrt{2\pi}}
+\sum_{l=-M}^{M}
+f_l e^{-ik_nx_l}.
+\end{equation}
+The inverse transform is then approximated by
+\begin{equation}
+u_j^{(B)}
+=
+\frac{\Delta k}{\sqrt{2\pi}}
+\sum_{n=-M}^{M}
+|k_n|^\alpha
+\widehat{f}_n e^{ik_nx_j}.
+\end{equation}
+Substituting the numerical forward transform gives
+\begin{equation}
+u_j^{(B)}
+=
+\frac{h\Delta k}{2\pi}
+\sum_{n=-M}^{M}
+|k_n|^\alpha
+\left[
+\sum_{l=-M}^{M}
+f_l e^{-ik_nx_l}
+\right]
+e^{ik_nx_j}.
+\end{equation}
+Because
+\begin{equation}
+\frac{h\Delta k}{2\pi}
+=
+\frac{1}{N_{\mathrm{grid}}},
+\end{equation}
+we obtain
+\begin{equation}
+u_j^{(B)}
+=
+\frac{1}{N_{\mathrm{grid}}}
+\sum_{n=-M}^{M}
+|k_n|^\alpha
+\left[
+\sum_{l=-M}^{M}
+f_l e^{-ik_nx_l}
+\right]
+e^{ik_nx_j}.
+\end{equation}
+This is the operation implemented numerically as
+\begin{equation}
+\mathbf{u}^{(B)}
+=
+\operatorname{IFFT}
+\left[
+|k|^\alpha\operatorname{FFT}(\mathbf{f})
+\right].
+\end{equation}
+At $x=0$, the fully numerical approximation can also be written as
+\begin{equation}
+u^{(B)}(0)
+=
+\sum_{l=-M}^{M}f_lw_l,
+\end{equation}
+where
+\begin{equation}
+w_l
+=
+\frac{1}{N_{\mathrm{grid}}}
+\sum_{n=-M}^{M}
+|k_n|^\alpha e^{-ik_nx_l}.
+\end{equation}
+\section{Real-Space Evaluation of the Moments}
+\label{sec:real-moments}
+
+Applying the matrix from Section 3 to the sampled Gaussian
+$f_l=e^{-x_l^2}$ gives the field at each grid point,
+\begin{equation}
+u_j^{(\mathrm R)}
+= -\frac{c_{1,\alpha}}{h^\alpha}
+  \sum_{l=-M}^{M} A_{jl}^{(\alpha)} f_l .
+\end{equation}
+We square its magnitude, multiply by $x_j^n$, and integrate by the
+midpoint rule. Each cell has width $h$, including the cells centered
+at $x_j=\pm L$, whose outer edges lie at $\pm(L+h/2)$. This gives
+\begin{equation}
+M_n^{(\mathrm R)}(h,L,\alpha)
+= h\sum_{j=-M}^{M} x_j^n \left|u_j^{(\mathrm R)}\right|^2,
+\qquad n=2,4.
+\label{eq:real-moment}
+\end{equation}
+
+\section{Fourier-Space Evaluation of the Moments}
+\label{sec:fourier-moments}
+
+For Methods A and B of Section 4, the inverse transform
+gives the field at the same spatial points $x_j$:
+\begin{align}
+u_j^{(A)}
+&= \frac{\Delta k}{\sqrt{2\pi}}\sum_{q=-M}^{M}
+   |k_q|^\alpha\widehat f(k_q)e^{ik_qx_j}, \\
+u_j^{(B)}
+&= \frac{\Delta k}{\sqrt{2\pi}}\sum_{q=-M}^{M}
+   |k_q|^\alpha\widehat f_q e^{ik_qx_j}.
+\end{align}
+Method A uses the analytic transform $\widehat f(k_q)$ of the Gaussian.
+Method B uses its discrete forward transform $\widehat f_q$.
+Applying the same spatial midpoint rule to each resulting field gives
+\begin{equation}
+M_n^{(s)}(h,L,\alpha)
+= h\sum_{j=-M}^{M} x_j^n \left|u_j^{(s)}\right|^2,
+\qquad s\in\{A,B\},\quad n=2,4.
+\label{eq:fourier-moment}
+\end{equation}
+
+\section{Interpolation Schemes}
+To verify convergence in the continuum limit, we define the pointwise error
+\begin{align}
+\epsilon_{\text{func}}(x;h,L,\alpha)
+=
+\left[(-\Delta)^{\alpha/2}f\right]_{\text{num}}(x)
+-
+\left[(-\Delta)^{\alpha/2}f\right]_{\text{analytic}}(x).
+\end{align}
+At a fixed spatial point, we measure the absolute error
+\begin{align}
+\epsilon(h,L;\alpha,x)
+=
+\left|
+\epsilon_{\text{func}}(x;h,L,\alpha)
+\right|
+\end{align}
+at different values of $\alpha$, $h$, and $L$.
+Finite-domain truncation introduces systematic errors, so we sweep over $L$ at each discretization level and fit
+\begin{align}
+\epsilon(h,L;\alpha,x)
+=
+b(h,\alpha,x)
++
+\frac{c(h,\alpha,x)}{L^{\beta(h,\alpha,x)}}.
+\end{align}
+One can find a set of evenly spaced values of $\frac{1}{L}$ between $L_{\text{min}}$ and $L_{\text{max}}$. However, these values of $L$ will likely not be admissible because $M=L/h$ must be an integer, giving $N_{\text{grid}}=2M+1$ grid points. Therefore, we choose the nearest admissible value of $\frac{1}{L}$. The extrapolated $b(h,\alpha,x)$ values are then fit by
+\begin{align}
+b(h,\alpha,x)
+=
+B(\alpha,x)
++
+A(\alpha,x)h^p,
+\end{align}
+where $B(\alpha,x)$ represents the asymptotic error. A value of $B(\alpha,x)$ inconsistent with zero indicates that the algorithm is not converging to the true analytic value at that point.
+\section{Convergence in Real Space}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.0\textwidth]{figures/fractional_laplacian_gaussian_error.png}
+  \caption{Pointwise difference between the numerical and analytic real-space fractional Laplacian of the Gaussian function for the sampled values of $\alpha$ on $[-5,5]$.}
+  \label{fig:errorfunction}
+\end{figure}
+
+We see that the absolute error for the Gaussian function has a maximum at $x=0$ for all sampled values of $\alpha$. To speed up our code, we perform our analysis at this point, avoiding the construction of the full matrix. The error at $x=0$ is
+\begin{align}
+\epsilon_{\text{func}}(0;h,L,\alpha)
+&=
+\frac{c_{1,\alpha}}{h^{\alpha}}
+\begin{bmatrix}
+\Delta^{(\alpha)}_{0,-M} &
+\cdots &
+\Delta^{(\alpha)}_{0,0} &
+\cdots &
+\Delta^{(\alpha)}_{0,M}
+\end{bmatrix}
+\cdot
+\begin{bmatrix}
+f(x_{-M}) &
+\cdots &
+f(0) &
+\cdots &
+f(x_M)
+\end{bmatrix}^{T}
+\nonumber\\
+&\quad-
+\left[(-\Delta)^{\alpha/2}f(0)\right]_{\text{analytic}}.
+\end{align}
+
+The resulting asymptotic error $B(\alpha)$ is shown in Fig.~\ref{fig:Balpha}.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=1.0\textwidth]{figures/B(alpha).png}
+  \caption{Absolute extrapolated asymptotic error $|B(\alpha)|$ for values of $\alpha$ sampled over $\alpha=1.10,1.15,\ldots,1.90$, together with a refined grid near $\alpha\to2$, including $\alpha\in\{1.91,1.92,1.93,1.94,1.95,1.96,1.963,1.966,1.97,1.973,1.976,1.98,1.99,1.999\}$.}
+  \label{fig:Balpha}
+\end{figure}
+There is a sharp peak in a neighborhood below $\alpha=2$. This indicates that the real-space algorithm has difficulty reproducing the correct result as $\alpha$ approaches $2$ from below.
+\section{Reason for Convergence Difficulty in Neighborhood of Classical Laplacian}
+Because the operator has a singularity, one may assume that the quadrature approximation was the source of error. We can test this hypothesis by adding higher order terms.
+We test this by adding a  correction matrix to (26). Putting back in our normalization constant we have
+\begin{align}
+C^{(\alpha)} =\sigma_{2}(\alpha)D^{2}
+\end{align}
+This gives us the slightly improved discrete operator
+\begin{equation}
+(-\tilde{\Delta})^{\alpha/2}f(x_j)
+\;\approx\;
+-\,\frac{c_{1,\alpha}}{h^{\alpha}}
+\sum_{k=-M}^{M}(A^{(\alpha)}_{jk}+C^{(\alpha)}_{jk})\,f(x_k),
+\end{equation}
+However, its effect on accuracy is negligible.
+\begin{figure}[H]
+  \centering
+    \includegraphics[width=1.0\textwidth]{figures/B(alpha)PVcorrection.png}
+    \caption{Extrapolated fidelity $B(\alpha)$ over values of $\alpha$ sampled in the ranges $\alpha = 1.10, 1.15, \ldots, 1.90$ together with a refined grid near $\alpha \to 2$, including $\alpha \in \{1.91, 1.92, 1.93, 1.94, 1.95, 1.96, 1.963, 1.966, 1.97, 1.973, 1.976, 1.98, 1.99, 1.999\}$. The corrected matrix results are overlayed on top of the original result}
+\end{figure}
+The numerical results indicate that the dominant quadrature error is localized in the cells adjacent to the P.V. cell.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm,font=\small]
+
+% Colors
+\definecolor{pvcolor}{RGB}{220,70,70}
+\definecolor{nearcolor}{RGB}{70,145,215}
+\definecolor{farcolor}{RGB}{110,185,110}
+
+% Singularity
+\draw[densely dashed,thick,pvcolor]
+(0,-2.0) -- (0,2.45);
+\node[above,pvcolor] at (0,2.45)
+{$y=x_j=0$ (singularity)};
+
+% =========================================================
+% Coarse grid
+% =========================================================
+\node[anchor=west,font=\bfseries] at (-5.4,2.05)
+{Coarser grid: $h=h_{\mathrm{c}}$};
+
+\filldraw[fill=farcolor!25,draw=farcolor,very thick]
+(-5.4,1.20) rectangle (-2.10,1.60);
+
+\filldraw[fill=nearcolor!35,draw=nearcolor,very thick]
+(-2.10,1.20) rectangle (-0.70,1.60);
+
+\filldraw[fill=pvcolor!35,draw=pvcolor,very thick]
+(-0.70,1.20) rectangle (0.70,1.60);
+
+\filldraw[fill=nearcolor!35,draw=nearcolor,very thick]
+(0.70,1.20) rectangle (2.10,1.60);
+
+\filldraw[fill=farcolor!25,draw=farcolor,very thick]
+(2.10,1.20) rectangle (5.40,1.60);
+
+% Adjacent-cell midpoint samples
+\fill[nearcolor!80!black] (-1.40,1.40) circle (2.2pt);
+\fill[nearcolor!80!black] (1.40,1.40) circle (2.2pt);
+
+% Distance from singularity to nearest midpoint
+\draw[<->,thick] (0,0.85) -- (1.40,0.85)
+node[midway,below] {$h_{\mathrm{c}}$};
+
+% =========================================================
+% Fine grid
+% =========================================================
+\node[anchor=west,font=\bfseries] at (-5.4,-0.15)
+{Finer grid: $h=h_{\mathrm{f}}<h_{\mathrm{c}}$};
+
+\filldraw[fill=farcolor!25,draw=farcolor,very thick]
+(-5.4,-1.00) rectangle (-0.675,-0.60);
+
+\filldraw[fill=nearcolor!35,draw=nearcolor,very thick]
+(-0.675,-1.00) rectangle (-0.225,-0.60);
+
+\filldraw[fill=pvcolor!35,draw=pvcolor,very thick]
+(-0.225,-1.00) rectangle (0.225,-0.60);
+
+\filldraw[fill=nearcolor!35,draw=nearcolor,very thick]
+(0.225,-1.00) rectangle (0.675,-0.60);
+
+\filldraw[fill=farcolor!25,draw=farcolor,very thick]
+(0.675,-1.00) rectangle (5.40,-0.60);
+
+% Adjacent-cell midpoint samples
+\fill[nearcolor!80!black] (-0.45,-0.80) circle (2.2pt);
+\fill[nearcolor!80!black] (0.45,-0.80) circle (2.2pt);
+
+% Distance from singularity to nearest midpoint
+\draw[<->,thick] (0,-1.35) -- (0.45,-1.35)
+node[midway,below] {$h_{\mathrm{f}}$};
+
+% Movement of adjacent-cell midpoints under refinement
+\draw[->,thick,dashed,nearcolor!80!black]
+(-1.40,1.10) -- (-0.45,-0.50);
+
+\draw[->,thick,dashed,nearcolor!80!black]
+(1.40,1.10) -- (0.45,-0.50);
+
+\node[nearcolor!80!black,align=center] at (2.15,0.30)
+{grid refinement\\$h\downarrow$};
+
+% Legend
+\filldraw[fill=pvcolor!35,draw=pvcolor]
+(-4.6,-1.95) rectangle (-4.25,-1.70);
+\node[anchor=west] at (-4.15,-1.825) {P.V. host cell};
+
+\filldraw[fill=nearcolor!35,draw=nearcolor]
+(-1.45,-1.95) rectangle (-1.10,-1.70);
+\node[anchor=west] at (-1.00,-1.825) {adjacent cells};
+
+\filldraw[fill=farcolor!25,draw=farcolor]
+(1.80,-1.95) rectangle (2.15,-1.70);
+\node[anchor=west] at (2.25,-1.825) {remaining cells};
+
+\end{tikzpicture}
+
+\caption{Effect of grid refinement near the singularity at
+$y=x_j=0$. The P.V. host cell and each of its two adjacent cells have
+width $h$. The midpoint samples of the adjacent cells are located at
+$y=\pm h$ and therefore approach the singularity as $h$ decreases.
+Although the absolute error in these cells decreases under refinement,
+it decreases slowly and constitutes the dominant contribution to the
+quadrature error near $\alpha=2$.}
+\label{fig:nearcellrefinement}
+\end{figure}
+We can see that the cells adjacent the P.V. cell are most problematic.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\linewidth]{figures/nearpvcell.pdf}
+    \caption{Cellwise quadrature error for the fractional Laplacian of
+    \(u(x)=e^{-x^2}\) evaluated at \(x=0\).
+    (a) Absolute difference \(\lvert Q_k-I_k\rvert\) between the quadrature
+    approximation and the exact integral over the cell centered at \(kh\),
+    with \(h=10^{-3}\). For each fractional order \(\alpha\) shown, the
+    largest error occurs in the cell adjacent to the central principal
+    value cell (\(k=1\) on the positive side).
+    (b) Error in that adjacent cell as the grid is refined. The fitted
+    slopes against \(1/h\) agree with the predicted value \(\alpha-2\),
+    corresponding to an error proportional to \(h^{2-\alpha}\).
+    The dotted line marks the grid spacing used in (a).}
+    \label{fig:near-pv-cell-error}
+\end{figure}
+
+\section{Convergence in Fourier Space}
+Both fourier discretizationshave no issues in the entire range of alpha and interpolate cleanly between the classical Laplacian and fractional Laplacian.
+\begin{figure}[H]
+  \centering
+    \includegraphics[width=1.0\textwidth]{figures/fourier_B_alpha.png}
+    \caption{Absolute Fourier-space asymptotic error $|B(\alpha)|$ for the analytic-forward/numerical-inverse and fully numerical Fourier methods. The vertical axis uses the same scale as the real-space result, showing that both Fourier errors remain effectively zero across the sampled values of $\alpha$.}
+\end{figure}
+\section{Conclusions}
+\begin{figure}[H]
+  \centering
+    \includegraphics[width=1.0\textwidth]{figures/real_vs_fourier_continuum_error.png}
+    \caption{Absolute asymptotic error $|B(\alpha)|$ for the real-space discretization and the two Fourier-space methods. The common linear scale shows that the Fourier-space errors remain negligible compared with the sharp increase in the real-space error near $\alpha=2$.}
+\end{figure}
+
+\section*{Appendix A: Analytic Results for the Gaussian}
+
+To benchmark the numerical scheme, we use the analytic result of
+Dyda, Kuznetsov, and Kwaśnicki \cite{Dyda2015} for the fractional
+Laplacian of a Gaussian on $\mathbb{R}$. Let $x \in \mathbb{R}$.
+If a function $f$ admits a Meijer-$G$ representation \cite{Luke1969}
+of the form
+\begin{align}
+f(x)
+=
+G^{m,n}_{p,q}\!\left(
+\left.
+\begin{array}{c}
+\mathbf{a} \\[4pt]
+\mathbf{b}
+\end{array}
+\right| x^{2}
+\right),
+\end{align}
+then, in one dimension, its fractional Laplacian is
+\begin{align}
+(-\Delta)^{\alpha/2} f(x)
+=
+2^{\alpha}
+G^{m+1,n+1}_{p+2,q+2}\!\left(
+\left.
+\begin{array}{c}
+\tfrac{1-\alpha}{2},\;
+\mathbf{a}-\tfrac{\alpha}{2},\;
+-\tfrac{\alpha}{2}
+\\[6pt]
+0,\;
+\mathbf{b}-\tfrac{\alpha}{2},\;
+\tfrac{1}{2}
+\end{array}
+\right| x^{2}
+\right).
+\end{align}
+
+The Gaussian has the Meijer-$G$ representation
+\begin{align}
+e^{-x^{2}}
+=
+G^{1,0}_{0,1}\!\left(
+\left.
+\begin{array}{c}
+- \\[2pt]
+0
+\end{array}
+\right| x^{2}
+\right).
+\end{align}
+Applying the fractional Laplacian therefore gives
+\begin{align}
+(-\Delta)^{\alpha/2} e^{-x^{2}}
+&=
+2^{\alpha}
+G^{2,1}_{2,3}\!\left(
+\left.
+\begin{array}{c}
+\tfrac{1-\alpha}{2},\;
+-\tfrac{\alpha}{2}
+\\[4pt]
+0,\;
+-\tfrac{\alpha}{2},\;
+\tfrac{1}{2}
+\end{array}
+\right| x^{2}
+\right)
+\nonumber\\[6pt]
+&=
+2^{\alpha}
+G^{1,1}_{1,2}\!\left(
+\left.
+\begin{array}{c}
+\tfrac{1-\alpha}{2}
+\\[4pt]
+0,\;
+\tfrac{1}{2}
+\end{array}
+\right| x^{2}
+\right)
+\nonumber\\[6pt]
+&=
+\frac{2^{\alpha}\Gamma\!\left(\tfrac{1+\alpha}{2}\right)}
+     {\sqrt{\pi}}\,
+{}_{1}F_{1}\!\left(\tfrac{1+\alpha}{2};\tfrac12;-x^{2}\right),
+\end{align}
+where the second equality follows from the pole-cancellation property
+of Meijer-$G$ functions and the final equality expresses the result
+in terms of the confluent hypergeometric function ${}_{1}F_{1}$.
+As a consistency check, when $\alpha=2$ this
+reduces to the standard one-dimensional Laplacian result
+\begin{align}
+(-\Delta)e^{-x^{2}}
+=
+\left(2-4x^{2}\right)e^{-x^{2}}.
+\end{align}
+Figure~\ref{fig:fraclapgaussian} compares the analytic fractional
+Laplacian with this standard case. Using the hypergeometric expression above, the even moments of the
+squared magnitude are given, whenever the integral converges, by
+\begin{equation}
+M_{2m}^{\mathrm{analytic}}(\alpha)
+=
+\frac{2^{2\alpha}\Gamma\!\left(\tfrac{1+\alpha}{2}\right)^2}{\pi}
+\int_{-\infty}^{\infty} x^{2m}
+\left|
+{}_{1}F_{1}\!\left(\tfrac{1+\alpha}{2};\tfrac12;-x^{2}\right)
+\right|^{2}\,dx,
+\qquad m=0,1,2,\ldots.
+\end{equation}
+Evaluating the integral for $m=1$ and $m=2$ gives
+\begin{align}
+M_2^{\mathrm{analytic}}(\alpha)
+&= 2^{\alpha-7/2}(4\alpha-1)
+   \Gamma\!\left(\alpha-\tfrac12\right),
+& \alpha &> \tfrac12,
+\label{eq:analytic-second-moment}\\
+M_4^{\mathrm{analytic}}(\alpha)
+&= 3\,2^{\alpha-13/2}\left[8\alpha(2\alpha-3)+3\right]
+   \Gamma\!\left(\alpha-\tfrac32\right),
+& \alpha &> \tfrac32.
+\label{eq:analytic-fourth-moment}
+\end{align}
+\begin{thebibliography}{9}
+\bibitem{Evans2010}
+L.~C. Evans,
+\textit{Partial Differential Equations} (American Mathematical Society, Providence, RI, 2010).
+\bibitem{HuangOberman2014}
+Y.~Huang and A.~Oberman,
+``Numerical methods for the fractional Laplacian: a finite difference--quadrature approach,''
+\textit{arXiv:1311.7691} (2014).
+
+\bibitem{Vazquez2014}
+J.~L. Vázquez, 
+``Recent progress in the theory of nonlinear diffusion with fractional Laplacian operators,'' 
+\textit{Discrete Contin. Dyn. Syst. S} \textbf{7}, 857 (2014), arXiv:1401.3640.
+
+\bibitem{LaNave2019}
+G.~La Nave, K. Limtragool, and P.~W. Phillips, 
+``Colloquium: Fractional electromagnetism in quantum matter and high-energy physics,'' 
+\textit{Rev. Mod. Phys.} \textbf{91}, 021003 (2019).
+
+\bibitem{FrassinoPanella2019}
+A.~M. Frassino and O. Panella, 
+``Quantization of nonlocal fractional field theories via the extension problem,'' 
+\textit{J. High Energy Phys.} \textbf{11}, 001 (2019), arXiv:1907.00733.
+
+\bibitem{MetzlerKlafter2000}
+R. Metzler and J. Klafter,
+``The random walk's guide to anomalous diffusion: a fractional dynamics approach,''
+\textit{Phys. Rep.} \textbf{339}, 1 (2000).
+
+\bibitem{Kwasnicki2017}
+M. Kwaśnicki, 
+``Ten equivalent definitions of the fractional Laplace operator,'' 
+\textit{Fract. Calc. Appl. Anal.} \textbf{20}, 7 (2017), arXiv:1507.07356.
+\bibitem{WuZhang2021}
+Y. Wu and Y. Zhang,
+``Highly accurate operator factorization methods for the integral fractional Laplacian and its generalization,''
+\textit{arXiv preprint} \textbf{arXiv:2103.03658} (2021).
+
+\bibitem{Dyda2015}
+B. Dyda, A. Kuznetsov, and M. Kwaśnicki, 
+``Fractional Laplace operator and Meijer G-function,'' 
+arXiv:1509.08529 [math.AP].
+
+\bibitem{DiNezza2012}
+E. Di Nezza, G. Palatucci, and E. Valdinoci,
+``Hitchhiker’s guide to the fractional Sobolev spaces,''
+\textit{Bull. Sci. Math.} \textbf{136}, 521 (2012).
+
+\bibitem{Lischke2020}
+A. Lischke, G. Pang, M. Gulian, F. Song, C. Glusa, X. Zheng, Z. Mao, W. Cai, M.~M. Meerschaert, M. Ainsworth, and G.~E. Karniadakis,
+``What is the fractional Laplacian? A comparative review with new results,''
+\textit{J. Comput. Phys.} \textbf{404}, 109009 (2020).
+\bibitem{Britanak2010}
+V.~Britanak, P.~C.~Yip, and K.~R.~Rao,
+\textit{Discrete Cosine and Sine Transforms: General Properties, Fast Algorithms and Integer Approximations}
+(Elsevier, Oxford, 2010).
+\bibitem{Pozrikidis2016}
+C. Pozrikidis, 
+\textit{The Fractional Laplacian} (Chapman \& Hall/CRC, Boca Raton, FL, 2016).
+
+\bibitem{LeVeque2007}
+R.~J. LeVeque,
+\textit{Finite Difference Methods for Ordinary and Partial Differential Equations} (SIAM, Philadelphia, 2007).
+
+\bibitem{Luke1969}
+Y.~L. Luke,
+\textit{Special Functions and Their Approximations}, Vol.~1 (Academic Press, New York, 1969).
+
+\bibitem{Binder1981}
+K. Binder,
+``Finite-size scaling analysis of Ising model block distribution functions,''
+\textit{Z. Phys. B} \textbf{43}, 119 (1981).
+
+\bibitem{BurdenFaires2011}
+R.~L. Burden and J.~D. Faires,
+\textit{Numerical Analysis}, 9th ed. (Cengage, Boston, 2011).
+\bibitem{Quarteroni2007}
+A.~Quarteroni, R.~Sacco, and F.~Saleri,
+\textit{Numerical Mathematics},
+Springer Texts in Applied Mathematics, Vol.~37
+(Springer, Berlin–Heidelberg, 2007).
+
+
+
+
+\end{thebibliography}
+\end{document}
+
+
+
+
